@@ -1,0 +1,553 @@
+-- ====================================================
+-- Script Name: MM2 Universal Hub (Modern Dark UI)
+-- Features: Clean UI, Role ESP, Fast Gun TP, Multi-Target Fling
+-- ====================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Safety UI Cleanup
+local ParentGui = game:GetService("CoreGui")
+if not pcall(function() local _ = ParentGui.Name end) then
+    ParentGui = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+if ParentGui:FindFirstChild("MM2ModernHub") then
+    ParentGui.MM2ModernHub:Destroy()
+end
+
+-- ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MM2ModernHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = ParentGui
+
+-- Draggable Utility Function
+local function makeDraggable(guiObject, dragHandle)
+    dragHandle = dragHandle or guiObject
+    local dragging, dragInput, dragStart, startPos
+    dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = guiObject.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            guiObject.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- ----------------------------------------------------
+-- 1. FLOATING TOGGLE ICON (ปุ่มลอยย่อ/เปิด UI)
+-- ----------------------------------------------------
+local FloatingIcon = Instance.new("TextButton")
+FloatingIcon.Name = "ToggleIcon"
+FloatingIcon.Size = UDim2.new(0, 45, 0, 45)
+FloatingIcon.Position = UDim2.new(0.02, 0, 0.35, 0)
+FloatingIcon.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+FloatingIcon.Text = "🎯"
+FloatingIcon.TextSize = 20
+FloatingIcon.Active = true
+FloatingIcon.Parent = ScreenGui
+
+local IconCorner = Instance.new("UICorner")
+IconCorner.CornerRadius = UDim.new(0, 10)
+IconCorner.Parent = FloatingIcon
+
+local IconStroke = Instance.new("UIStroke")
+IconStroke.Color = Color3.fromRGB(50, 55, 70)
+IconStroke.Thickness = 1.5
+IconStroke.Parent = FloatingIcon
+
+makeDraggable(FloatingIcon)
+
+-- ----------------------------------------------------
+-- 2. MAIN WINDOW FRAME (ดีไซน์ดาร์กโหมดสไตล์ Delta)
+-- ----------------------------------------------------
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 360, 0, 260)
+MainFrame.Position = UDim2.new(0.5, -180, 0.5, -130)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 17, 21)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 8)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(40, 45, 55)
+MainStroke.Thickness = 1
+MainStroke.Parent = MainFrame
+
+-- Top Bar Header
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 32)
+TopBar.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+
+makeDraggable(MainFrame, TopBar)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -70, 1, 0)
+TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "Universal Hub | MM2 Support"
+TitleLabel.TextColor3 = Color3.fromRGB(220, 225, 235)
+TitleLabel.TextSize = 12
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 22, 0, 22)
+CloseBtn.Position = UDim2.new(1, -27, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 60)
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 10
+CloseBtn.Parent = TopBar
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 4)
+CloseCorner.Parent = CloseBtn
+
+FloatingIcon.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- Tab Selector Area
+local TabContainer = Instance.new("Frame")
+TabContainer.Size = UDim2.new(1, -16, 0, 28)
+TabContainer.Position = UDim2.new(0, 8, 0, 36)
+TabContainer.BackgroundTransparency = 1
+TabContainer.Parent = MainFrame
+
+local TabListLayout = Instance.new("UIListLayout")
+TabListLayout.FillDirection = Enum.FillDirection.Horizontal
+TabListLayout.Padding = UDim.new(0, 6)
+TabListLayout.Parent = TabContainer
+
+-- Content Container
+local ContentFrame = Instance.new("Frame")
+ContentFrame.Size = UDim2.new(1, -16, 1, -76)
+ContentFrame.Position = UDim2.new(0, 8, 0, 68)
+ContentFrame.BackgroundTransparency = 1
+ContentFrame.Parent = MainFrame
+
+local tabs = {}
+local activeTab = nil
+
+local function createTab(tabName)
+    local tabBtn = Instance.new("TextButton")
+    tabBtn.Size = UDim2.new(0, 80, 1, 0)
+    tabBtn.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+    tabBtn.Text = tabName
+    tabBtn.TextColor3 = Color3.fromRGB(150, 155, 170)
+    tabBtn.Font = Enum.Font.GothamMedium
+    tabBtn.TextSize = 11
+    tabBtn.Parent = TabContainer
+
+    local tabCorner = Instance.new("UICorner")
+    tabCorner.CornerRadius = UDim.new(0, 5)
+    tabCorner.Parent = tabBtn
+
+    local pageScroll = Instance.new("ScrollingFrame")
+    pageScroll.Size = UDim2.new(1, 0, 1, 0)
+    pageScroll.BackgroundTransparency = 1
+    pageScroll.BorderSizePixel = 0
+    pageScroll.ScrollBarThickness = 3
+    pageScroll.ScrollBarImageColor3 = Color3.fromRGB(60, 65, 80)
+    pageScroll.Visible = false
+    pageScroll.Parent = ContentFrame
+
+    local pageLayout = Instance.new("UIListLayout")
+    pageLayout.Padding = UDim.new(0, 6)
+    pageLayout.Parent = pageScroll
+
+    pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        pageScroll.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 10)
+    end)
+
+    tabBtn.MouseButton1Click:Connect(function()
+        for _, t in pairs(tabs) do
+            t.btn.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+            t.btn.TextColor3 = Color3.fromRGB(150, 155, 170)
+            t.page.Visible = false
+        end
+        tabBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 65)
+        tabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        pageScroll.Visible = true
+        activeTab = tabName
+    end)
+
+    table.insert(tabs, {btn = tabBtn, page = pageScroll})
+    if #tabs == 1 then
+        tabBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 65)
+        tabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        pageScroll.Visible = true
+        activeTab = tabName
+    end
+
+    return pageScroll
+end
+
+-- UI Component Helpers
+local function addActionRow(parent, labelText, buttonText, btnColor, callback)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
+    row.Parent = parent
+
+    local rowCorner = Instance.new("UICorner")
+    rowCorner.CornerRadius = UDim.new(0, 5)
+    rowCorner.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.65, -8, 1, 0)
+    lbl.Position = UDim2.new(0, 8, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = labelText
+    lbl.TextColor3 = Color3.fromRGB(210, 215, 225)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.35, -8, 0, 22)
+    btn.Position = UDim2.new(0.65, 0, 0.5, -11)
+    btn.BackgroundColor3 = btnColor or Color3.fromRGB(40, 45, 58)
+    btn.Text = buttonText
+    btn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 10
+    btn.Parent = row
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 4)
+    btnCorner.Parent = btn
+
+    btn.MouseButton1Click:Connect(callback)
+    return row
+end
+
+-- Create Pages
+local pageMain = createTab("ทั่วไป")
+local pageMM2 = createTab("ระบบ MM2")
+local pageExtra = createTab("สคริปต์เสริม")
+
+-- ----------------------------------------------------
+-- 3. ESP ROLE (ระบุบทบาทเรียลไทม์)
+-- ----------------------------------------------------
+local espEnabled = true
+
+local function createRoleTag(player)
+    if player == LocalPlayer then return end
+
+    local function applyTag(character)
+        if not character then return end
+        local head = character:WaitForChild("Head", 5)
+        if not head then return end
+
+        if head:FindFirstChild("MM2RoleTag") then head.MM2RoleTag:Destroy() end
+
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "MM2RoleTag"
+        billboard.Adornee = head
+        billboard.Size = UDim2.new(0, 120, 0, 40)
+        billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+        billboard.AlwaysOnTop = true
+        billboard.Parent = head
+
+        local tagLabel = Instance.new("TextLabel")
+        tagLabel.Size = UDim2.new(1, 0, 1, 0)
+        tagLabel.BackgroundTransparency = 1
+        tagLabel.Font = Enum.Font.GothamBold
+        tagLabel.TextSize = 12
+        tagLabel.TextStrokeTransparency = 0.2
+        tagLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        tagLabel.Parent = billboard
+
+        task.spawn(function()
+            while character and character.Parent and billboard and billboard.Parent do
+                billboard.Enabled = espEnabled
+                if espEnabled then
+                    local isMurderer, isSheriff = false, false
+                    local items = {}
+                    for _, item in pairs(player.Backpack:GetChildren()) do table.insert(items, item) end
+                    for _, item in pairs(character:GetChildren()) do table.insert(items, item) end
+
+                    for _, item in pairs(items) do
+                        if item:IsA("Tool") then
+                            if item.Name == "Knife" then isMurderer = true end
+                            if item.Name == "Gun" then isSheriff = true end
+                        end
+                    end
+
+                    if isMurderer then
+                        tagLabel.Text = "ไอ้ชั่ว"
+                        tagLabel.TextColor3 = Color3.fromRGB(255, 40, 40)
+                    elseif isSheriff then
+                        tagLabel.Text = "นายอำเภอ"
+                        tagLabel.TextColor3 = Color3.fromRGB(0, 170, 255)
+                    else
+                        tagLabel.Text = "คนดี"
+                        tagLabel.TextColor3 = Color3.fromRGB(50, 220, 100)
+                    end
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
+
+    if player.Character then applyTag(player.Character) end
+    player.CharacterAdded:Connect(applyTag)
+end
+
+for _, p in pairs(Players:GetPlayers()) do createRoleTag(p) end
+Players.PlayerAdded:Connect(createRoleTag)
+
+-- ----------------------------------------------------
+-- 4. MULTI-TARGET FLING SYSTEM (วินโดว์ปิ๋วผู้เล่น)
+-- ----------------------------------------------------
+local FlingGuiFrame = nil
+local selectedTargets = {}
+local isFlinging = false
+
+local function createFlingWindow()
+    if ScreenGui:FindFirstChild("FlingWindow") then return end
+
+    local window = Instance.new("Frame")
+    window.Name = "FlingWindow"
+    window.Size = UDim2.new(0, 230, 0, 250)
+    window.Position = UDim2.new(0.5, 190, 0.5, -125)
+    window.BackgroundColor3 = Color3.fromRGB(15, 17, 21)
+    window.BorderSizePixel = 0
+    window.Active = true
+    window.Parent = ScreenGui
+
+    local wCorner = Instance.new("UICorner")
+    wCorner.CornerRadius = UDim.new(0, 8)
+    wCorner.Parent = window
+
+    local wStroke = Instance.new("UIStroke")
+    wStroke.Color = Color3.fromRGB(40, 45, 55)
+    wStroke.Thickness = 1
+    wStroke.Parent = window
+
+    local wTop = Instance.new("Frame")
+    wTop.Size = UDim2.new(1, 0, 0, 28)
+    wTop.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
+    wTop.Parent = window
+
+    makeDraggable(window, wTop)
+
+    local wTitle = Instance.new("TextLabel")
+    wTitle.Size = UDim2.new(1, -30, 1, 0)
+    wTitle.Position = UDim2.new(0, 8, 0, 0)
+    wTitle.BackgroundTransparency = 1
+    wTitle.Text = "MULTI-TARGET FLING"
+    wTitle.TextColor3 = Color3.fromRGB(220, 225, 235)
+    wTitle.TextSize = 10
+    wTitle.Font = Enum.Font.GothamBold
+    wTitle.TextXAlignment = Enum.TextXAlignment.Left
+    wTitle.Parent = wTop
+
+    local wClose = Instance.new("TextButton")
+    wClose.Size = UDim2.new(0, 18, 0, 18)
+    wClose.Position = UDim2.new(1, -22, 0, 5)
+    wClose.BackgroundColor3 = Color3.fromRGB(200, 50, 60)
+    wClose.Text = "✕"
+    wClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+    wClose.Font = Enum.Font.GothamBold
+    wClose.TextSize = 9
+    wClose.Parent = wTop
+
+    local wCloseCorner = Instance.new("UICorner")
+    wCloseCorner.CornerRadius = UDim.new(0, 4)
+    wCloseCorner.Parent = wClose
+
+    wClose.MouseButton1Click:Connect(function()
+        window:Destroy()
+        FlingGuiFrame = nil
+    end)
+
+    local targetCountLbl = Instance.new("TextLabel")
+    targetCountLbl.Size = UDim2.new(1, -16, 0, 18)
+    targetCountLbl.Position = UDim2.new(0, 8, 0, 32)
+    targetCountLbl.BackgroundTransparency = 1
+    targetCountLbl.Text = "0 target(s) selected"
+    targetCountLbl.TextColor3 = Color3.fromRGB(150, 155, 170)
+    targetCountLbl.Font = Enum.Font.Gotham
+    targetCountLbl.TextSize = 10
+    targetCountLbl.TextXAlignment = Enum.TextXAlignment.Left
+    targetCountLbl.Parent = window
+
+    local pScroll = Instance.new("ScrollingFrame")
+    pScroll.Size = UDim2.new(1, -16, 0, 130)
+    pScroll.Position = UDim2.new(0, 8, 0, 52)
+    pScroll.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+    pScroll.BorderSizePixel = 0
+    pScroll.ScrollBarThickness = 3
+    pScroll.Parent = window
+
+    local pCorner = Instance.new("UICorner")
+    pCorner.CornerRadius = UDim.new(0, 5)
+    pCorner.Parent = pScroll
+
+    local pLayout = Instance.new("UIListLayout")
+    pLayout.Padding = UDim.new(0, 2)
+    pLayout.Parent = pScroll
+
+    local function refreshList()
+        for _, child in pairs(pScroll:GetChildren()) do
+            if child:IsA("TextButton") then child:Destroy() end
+        end
+
+        local count = 0
+        for _, target in pairs(selectedTargets) do if target then count = count + 1 end end
+        targetCountLbl.Text = tostring(count) .. " target(s) selected"
+
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then
+                local isSelected = selectedTargets[p] ~= nil
+                local btn = Instance.new("TextButton")
+                btn.Size = UDim2.new(1, 0, 0, 22)
+                btn.BackgroundColor3 = isSelected and Color3.fromRGB(30, 60, 40) or Color3.fromRGB(25, 28, 35)
+                btn.Text = (isSelected and "✓ " or "   ") .. p.Name
+                btn.TextColor3 = isSelected and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(200, 205, 215)
+                btn.Font = Enum.Font.Gotham
+                btn.TextSize = 10
+                btn.TextXAlignment = Enum.TextXAlignment.Left
+                btn.Parent = pScroll
+
+                btn.MouseButton1Click:Connect(function()
+                    if selectedTargets[p] then
+                        selectedTargets[p] = nil
+                    else
+                        selectedTargets[p] = p
+                    end
+                    refreshList()
+                end)
+            end
+        end
+
+        pScroll.CanvasSize = UDim2.new(0, 0, 0, pLayout.AbsoluteContentSize.Y)
+    end
+
+    -- Control Buttons
+    local startBtn = Instance.new("TextButton")
+    startBtn.Size = UDim2.new(0.48, -4, 0, 26)
+    startBtn.Position = UDim2.new(0, 8, 0, 188)
+    startBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 80)
+    startBtn.Text = "START FLING"
+    startBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    startBtn.Font = Enum.Font.GothamBold
+    startBtn.TextSize = 9
+    startBtn.Parent = window
+
+    local startCorner = Instance.new("UICorner")
+    startCorner.CornerRadius = UDim.new(0, 4)
+    startCorner.Parent = startBtn
+
+    local stopBtn = Instance.new("TextButton")
+    stopBtn.Size = UDim2.new(0.48, -4, 0, 26)
+    stopBtn.Position = UDim2.new(0.52, 0, 0, 188)
+    stopBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 50)
+    stopBtn.Text = "STOP FLING"
+    stopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    stopBtn.Font = Enum.Font.GothamBold
+    stopBtn.TextSize = 9
+    stopBtn.Parent = window
+
+    local stopCorner = Instance.new("UICorner")
+    stopCorner.CornerRadius = UDim.new(0, 4)
+    stopCorner.Parent = stopBtn
+
+    local selectAllBtn = Instance.new("TextButton")
+    selectAllBtn.Size = UDim2.new(1, -16, 0, 22)
+    selectAllBtn.Position = UDim2.new(0, 8, 0, 220)
+    selectAllBtn.BackgroundColor3 = Color3.fromRGB(35, 40, 50)
+    selectAllBtn.Text = "SELECT ALL"
+    selectAllBtn.TextColor3 = Color3.fromRGB(200, 205, 220)
+    selectAllBtn.Font = Enum.Font.Gotham
+    selectAllBtn.TextSize = 9
+    selectAllBtn.Parent = window
+
+    local selectAllCorner = Instance.new("UICorner")
+    selectAllCorner.CornerRadius = UDim.new(0, 4)
+    selectAllCorner.Parent = selectAllBtn
+
+    -- Fling Loops Logic
+    startBtn.MouseButton1Click:Connect(function()
+        if isFlinging then return end
+        isFlinging = true
+
+        task.spawn(function()
+            while isFlinging do
+                local hasTargets = false
+                for _, targetPlayer in pairs(selectedTargets) do
+                    if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        hasTargets = true
+                        local char = LocalPlayer.Character
+                        if char and char:FindFirstChild("HumanoidRootPart") then
+                            local hrp = char.HumanoidRootPart
+                            local bav = Instance.new("BodyAngularVelocity")
+                            bav.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+                            bav.AngularVelocity = Vector3.new(0, 999999, 0)
+                            bav.Parent = hrp
+
+                            local startTime = tick()
+                            while tick() - startTime < 0.4 and isFlinging and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") do
+                                RunService.Heartbeat:Wait()
+                                hrp.CFrame = targetPlayer.Character.HumanoidRootPart.CFrame
+                                hrp.Velocity = Vector3.new(99999, 99999, 99999)
+                            end
+                            bav:Destroy()
+                            hrp.Velocity = Vector3.new(0,0,0)
+                        end
+                    end
+                end
+                if not hasTargets then task.wait(0.5) end
+                task.wait(0.1)
+            end
+        end)
+    end)
+
+    stopBtn.MouseButton1Click:Connect(function()
+        isFlinging = false
+    end)
+
+    selectAllBtn.MouseButton1Click:Connect(function()
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then selectedTargets[p] = p end
+        end
+        refreshList()
+    end)
+
+    refreshList()
+    FlingGuiFrame = window
